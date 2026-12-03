@@ -3,7 +3,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Forms;
-using Gestão_de_Campeonato_de_eSports.Modelo;
 
 namespace Gestão_de_Campeonato_de_eSports.Forms
 {
@@ -24,8 +23,7 @@ namespace Gestão_de_Campeonato_de_eSports.Forms
         {
             DadosGlobais.CarregarTudo();
             CarregarComboTorneios();
-            AtualizarTabelaClassificativa();
-            AtualizarTop3Jogadores();
+            CarregarEstatisticasTorneio();
             AtualizarPesquisaNickname();
         }
 
@@ -115,12 +113,32 @@ namespace Gestão_de_Campeonato_de_eSports.Forms
 
         private void txtPesquisarNick_TextChanged(object sender, EventArgs e)
         {
-
+            AtualizarPesquisaNickname();
         }
+        
 
         private void btnVoltarMenu_Click(object sender, EventArgs e)
         {
 
+        }
+      
+        private void AtualizarTabelaClassificativa()
+        {
+            CarregarEstatisticasTorneio();
+        }
+
+        private void AtualizarTop3Jogadores()
+        {
+            CarregarEstatisticasTorneio();
+        }
+
+        private void AtualizarPesquisaNickname()
+        {
+            btnPesquisar_Click(null, EventArgs.Empty);
+        }
+        private void AtualizarComboEquipas()
+        {
+            CarregarComboTorneios();
         }
     }
 }
