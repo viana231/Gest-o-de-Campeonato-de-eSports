@@ -50,6 +50,11 @@ namespace Gestão_de_Campeonato_de_eSports
                 dgvEquipas.CellClick -= dgvEquipas_CellClick;
                 dgvEquipas.CellClick += dgvEquipas_CellClick;
             }
+            if (dgvJogadores != null)
+            {
+                dgvJogadores.CellClick -= dgvJogadores_CellClick;
+                dgvJogadores.CellClick += dgvJogadores_CellClick;
+            }
         }
 
         private void FormEquipasJogadores_Load(object sender, EventArgs e)
@@ -152,7 +157,6 @@ namespace Gestão_de_Campeonato_de_eSports
                 isProcessando = false;
 
                 AtualizarTabelaEquipas();
-                AtualizarComboEquipas();
 
                 MessageBox.Show("Equipa guardada com sucesso!", "Sucesso", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
@@ -197,7 +201,14 @@ namespace Gestão_de_Campeonato_de_eSports
                     return;
                 }
 
-                // Impede apagar equipas com partidas registadas
+                // Impede apagar equipas ainda inscritas num torneio ou com partidas registadas.
+                bool inscritaEmTorneio = DadosGlobais.Torneios.Any(t => t.Equipas != null && t.Equipas.Any(eq => eq.Id == idEquipa));
+                if (inscritaEmTorneio)
+                {
+                    MessageBox.Show("Não pode apagar esta equipa enquanto estiver inscrita num torneio.",
+                                    "Ação Bloqueada", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
                 bool temPartidas = DadosGlobais.Partidas.Any(p => p.IdEquipaA == idEquipa || p.IdEquipaB == idEquipa);
                 if (temPartidas)
                 {
@@ -354,6 +365,7 @@ namespace Gestão_de_Campeonato_de_eSports
                     return;
                 }
 
+                if (jogador.Pontuacoes == null) jogador.Pontuacoes = new List<int>();
                 jogador.Pontuacoes.Add(pontos);
                 GestorJson.EditarJogador(jogador);
                 DadosGlobais.Jogadores = GestorJson.ImportarJogadores();
@@ -374,6 +386,24 @@ namespace Gestão_de_Campeonato_de_eSports
                 GestorLogs.RegistarErro(ex, this.Name);
                 MessageBox.Show("Verifica se o ID do jogador está preenchido corretamente.", "Erro ao Adicionar Pontos", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
+        }
+
+
+        private void dgvJogadores_CellClick(object sender, DataGridViewCellEventArgs e)
+        {
+            if (isProcessando || e.RowIndex < 0 || e.RowIndex >= dgvJogadores.Rows.Count) return;
+            var valorId = dgvJogadores.Rows[e.RowIndex].Cells[0].Value;
+            if (valorId == null || !int.TryParse(valorId.ToString(), out int id)) return;
+            var jogador = DadosGlobais.Jogadores.FirstOrDefault(j => j.Id == id);
+            if (jogador == null) return;
+
+            txtbIdJogador.Text = jogador.Id.ToString();
+            txtbNomeJogador.Text = jogador.Nome ?? "";
+            txtNickNameJogador.Text = jogador.Nickname ?? "";
+            numIdade.Value = Math.Max(numIdade.Minimum, Math.Min(numIdade.Maximum, jogador.Idade));
+            lstvPontuacoes.Items.Clear();
+            foreach (var ponto in jogador.Pontuacoes ?? new List<int>())
+                lstvPontuacoes.Items.Add("Pontuação: " + ponto);
         }
 
         private void AtualizarTabelaJogadores()
