@@ -7,6 +7,7 @@ namespace Gestão_de_Campeonato_de_eSports.Modelo
     {
         public int Id { get; set; }
         public string Nome { get; set; }
+        public int Ano { get; set; }
         public List<TorneioMock> Torneios { get; set; } = new List<TorneioMock>();
     }
 

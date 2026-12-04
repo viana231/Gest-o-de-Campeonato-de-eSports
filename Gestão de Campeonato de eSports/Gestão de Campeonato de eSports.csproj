@@ -85,6 +85,9 @@
   <ItemGroup>
     <Compile Include="Classes\DadosGlobais.cs" />
     <Compile Include="Classes\GestorLogs.cs" />
+    <Compile Include="FormImportarTeste.cs">
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="Forms\Form1.cs">
       <SubType>Form</SubType>
     </Compile>

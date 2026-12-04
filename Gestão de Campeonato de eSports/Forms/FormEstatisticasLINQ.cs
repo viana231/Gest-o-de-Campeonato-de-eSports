@@ -1,5 +1,4 @@
-﻿
-using Gestão_de_Campeonato_de_eSports.Modelo;
+﻿using Gestão_de_Campeonato_de_eSports.Modelo;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -9,13 +8,20 @@ namespace Gestão_de_Campeonato_de_eSports.Forms
 {
     public partial class FormEstatisticasLINQ : Form
     {
+        #region Campos
         private bool _carregando = false;
+
+        private class LinhaJogador
+        {
+            public Jogares J;
+            public string Equipa;
+        }
+        #endregion
 
         public FormEstatisticasLINQ()
         {
             InitializeComponent();
 
-            // Garantir que todos os eventos estão ligados.
             Load -= FormEstatisticasLINQ_Load;
             Load += FormEstatisticasLINQ_Load;
 
@@ -29,31 +35,23 @@ namespace Gestão_de_Campeonato_de_eSports.Forms
             txtPesquisarNick.TextChanged += txtPesquisarNick_TextChanged;
         }
 
+        #region Load e filtros
         private void FormEstatisticasLINQ_Load(object sender, EventArgs e)
         {
             try
             {
                 _carregando = true;
-
                 DadosGlobais.CarregarTudo();
-
                 CarregarComboTorneios();
-
                 _carregando = false;
 
                 CarregarEstatisticasTorneio();
-                AtualizarPesquisaNickname();
             }
             catch (Exception ex)
             {
                 _carregando = false;
                 GestorLogs.RegistarErro(ex, Name);
-
-                MessageBox.Show(
-                    "Erro ao carregar estatísticas: " + ex.Message,
-                    "Erro",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
+                MessageBox.Show("Erro ao carregar estatísticas: " + ex.Message, "Erro", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
@@ -69,15 +67,8 @@ namespace Gestão_de_Campeonato_de_eSports.Forms
 
         private void CarregarComboTorneios()
         {
-            var opcoes = new List<TorneioMock>
-            {
-                new TorneioMock
-                {
-                    Id = 0,
-                    Nome = "Todos os Torneios"
-                }
-            };
-
+            var opcoes = new List<TorneioMock>();
+            opcoes.Add(new TorneioMock { Id = 0, Nome = "Todos os Torneios" });
             opcoes.AddRange(ObterTorneios());
 
             cmbFiltroTorneio.DataSource = null;
@@ -87,37 +78,54 @@ namespace Gestão_de_Campeonato_de_eSports.Forms
             cmbFiltroTorneio.SelectedIndex = 0;
         }
 
-        private List<TorneioMock> TorneiosSelecionados()
+        private bool TodosSelecionado()
         {
-            var selecionado = cmbFiltroTorneio.SelectedItem as TorneioMock;
-
-            if (selecionado == null)
-                return new List<TorneioMock>();
-
-            if (selecionado.Id == 0)
-                return ObterTorneios();
-
-            return ObterTorneios()
-                .Where(t => t.Id == selecionado.Id)
-                .ToList();
+            return cmbFiltroTorneio.SelectedIndex <= 0;
         }
 
-        private void cmbFiltroTorneio_SelectedIndexChanged(
-            object sender, EventArgs e)
+        private List<TorneioMock> TorneiosSelecionados()
         {
-            if (_carregando)
-                return;
+            if (TodosSelecionado()) return ObterTorneios();
+            TorneioMock sel = cmbFiltroTorneio.SelectedItem as TorneioMock;
+            return ObterTorneios().Where(t => t == sel).ToList();
+        }
 
+        private void cmbFiltroTorneio_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (_carregando) return;
             CarregarEstatisticasTorneio();
+        }
+        #endregion
+
+        #region Estatisticas LINQ
+        // jogadores dos torneios escolhidos, com o nome da equipa
+        private List<LinhaJogador> JogadoresDoFiltro()
+        {
+            List<LinhaJogador> linhas = TorneiosSelecionados()
+                .SelectMany(t => (t.Equipas ?? new List<EquipaMock>())
+                    .SelectMany(eq => (eq.Jogadores ?? new List<Jogares>())
+                        .Select(j => new LinhaJogador { J = j, Equipa = eq.Nome })))
+                .ToList();
+
+            // em "Todos" juntamos tambem os jogadores criados a mao (sem equipa)
+            if (TodosSelecionado())
+            {
+                foreach (Jogares j in ObterJogadores())
+                {
+                    if (!linhas.Any(l => l.J.Id == j.Id))
+                        linhas.Add(new LinhaJogador { J = j, Equipa = "—" });
+                }
+            }
+            return linhas.GroupBy(l => l.J.Id).Select(g => g.First()).ToList();
         }
 
         private void CarregarEstatisticasTorneio()
         {
-            var torneios = TorneiosSelecionados();
+            bool todos = TodosSelecionado();
 
-            var classificacao = torneios
-                .SelectMany(t =>
-                    (t.Equipas ?? new List<EquipaMock>())
+            // classificacao: vitoria = 3 pontos, empate = 1 ponto
+            var classificacao = TorneiosSelecionados()
+                .SelectMany(t => (t.Equipas ?? new List<EquipaMock>())
                     .Select(eq =>
                     {
                         var partidas = t.Partidas ?? new List<Partidas>();
@@ -136,8 +144,7 @@ namespace Gestão_de_Campeonato_de_eSports.Forms
 
                         return new
                         {
-                            Torneio = t.Nome,
-                            Equipa = eq.Nome,
+                            Equipa = todos ? eq.Nome + " (" + t.Nome + ")" : eq.Nome,
                             Jogos = vitorias + derrotas + empates,
                             Vitorias = vitorias,
                             Empates = empates,
@@ -149,115 +156,76 @@ namespace Gestão_de_Campeonato_de_eSports.Forms
                 .ThenByDescending(x => x.Vitorias)
                 .ToList();
 
-            var tabela = classificacao
-                .Select((x, i) => new
-                {
-                    Posicao = i + 1,
-                    x.Equipa,
-                    x.Jogos,
-                    x.Vitorias,
-                    x.Empates,
-                    x.Derrotas,
-                    x.Pontos
-                })
+            dgvTabelaClassificativa.DataSource = null;
+            dgvTabelaClassificativa.DataSource = classificacao
+                .Select((x, i) => new { Posicao = i + 1, x.Equipa, x.Jogos, x.Vitorias, x.Empates, x.Derrotas, x.Pontos })
                 .ToList();
 
-            dgvTabelaClassificativa.DataSource = null;
-            dgvTabelaClassificativa.DataSource = tabela;
-
-            var top3 = ObterJogadores()
-                .Select(j => new
+            // top 3 jogadores pela media das pontuacoes
+            var top3 = JogadoresDoFiltro()
+                .Select(l => new
                 {
-                    Nickname = j.Nickname,
-                    Equipa = "—",
-                    MediaPontos = j.Pontuacoes != null &&
-                                  j.Pontuacoes.Any()
-                        ? j.Pontuacoes.Average()
-                        : 0
+                    Nickname = l.J.Nickname,
+                    Equipa = l.Equipa,
+                    MediaPontos = Math.Round(l.J.Pontuacoes != null && l.J.Pontuacoes.Any() ? l.J.Pontuacoes.Average() : 0, 1)
                 })
-                .OrderByDescending(j => j.MediaPontos)
+                .OrderByDescending(x => x.MediaPontos)
                 .Take(3)
-                .Select((j, i) => new
-                {
-                    Posicao = i + 1,
-                    j.Nickname,
-                    j.Equipa,
-                    j.MediaPontos
-                })
+                .Select((x, i) => new { Posicao = i + 1, x.Nickname, x.Equipa, x.MediaPontos })
                 .ToList();
 
             dgvTop3Jogadores.DataSource = null;
             dgvTop3Jogadores.DataSource = top3;
-        }
 
-        private void btnPesquisar_Click(object sender, EventArgs e)
+            Pesquisar(false);
+        }
+        #endregion
+
+        #region Pesquisa por nickname
+        private void Pesquisar(bool avisar)
         {
             try
             {
-                string termo = (txtPesquisarNick.Text ?? "")
-                    .Trim();
+                string termo = (txtPesquisarNick.Text ?? "").Trim();
 
-                var resultado = ObterJogadores()
-                    .Where(j =>
-                        string.IsNullOrWhiteSpace(termo) ||
-                        (!string.IsNullOrEmpty(j.Nickname) &&
-                         j.Nickname.IndexOf(
-                             termo,
-                             StringComparison.OrdinalIgnoreCase) >= 0) ||
-                        (!string.IsNullOrEmpty(j.Nome) &&
-                         j.Nome.IndexOf(
-                             termo,
-                             StringComparison.OrdinalIgnoreCase) >= 0))
-                    .Select(j => new
+                var resultado = JogadoresDoFiltro()
+                    .Where(l => string.IsNullOrWhiteSpace(termo) ||
+                                (!string.IsNullOrEmpty(l.J.Nickname) && l.J.Nickname.IndexOf(termo, StringComparison.OrdinalIgnoreCase) >= 0) ||
+                                (!string.IsNullOrEmpty(l.J.Nome) && l.J.Nome.IndexOf(termo, StringComparison.OrdinalIgnoreCase) >= 0))
+                    .Select(l => new
                     {
-                        j.Id,
-                        j.Nome,
-                        j.Nickname,
-                        j.Idade,
-                        Equipa = "—",
-                        Media = j.Pontuacoes != null &&
-                                j.Pontuacoes.Any()
-                            ? j.Pontuacoes.Average()
-                            : 0
+                        l.J.Id,
+                        l.J.Nome,
+                        l.J.Nickname,
+                        l.J.Idade,
+                        Equipa = l.Equipa,
+                        Media = Math.Round(l.J.Pontuacoes != null && l.J.Pontuacoes.Any() ? l.J.Pontuacoes.Average() : 0, 1)
                     })
                     .ToList();
 
                 dgvResultPesquisaNickname.DataSource = null;
                 dgvResultPesquisaNickname.DataSource = resultado;
 
-                if (!string.IsNullOrWhiteSpace(termo) &&
-                    resultado.Count == 0)
-                {
-                    MessageBox.Show(
-                        "Nenhum jogador encontrado.",
-                        "Pesquisa",
-                        MessageBoxButtons.OK,
-                        MessageBoxIcon.Information);
-                }
+                if (avisar && !string.IsNullOrWhiteSpace(termo) && resultado.Count == 0)
+                    MessageBox.Show("Nenhum jogador encontrado.", "Pesquisa", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
             catch (Exception ex)
             {
                 GestorLogs.RegistarErro(ex, Name);
-
-                MessageBox.Show(
-                    "Erro na pesquisa: " + ex.Message,
-                    "Erro",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Error);
+                MessageBox.Show("Erro na pesquisa: " + ex.Message, "Erro", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
-        private void txtPesquisarNick_TextChanged(
-            object sender, EventArgs e)
+        private void btnPesquisar_Click(object sender, EventArgs e)
         {
-            if (!_carregando)
-                AtualizarPesquisaNickname();
+            Pesquisar(true);
         }
 
-        private void AtualizarPesquisaNickname()
+        private void txtPesquisarNick_TextChanged(object sender, EventArgs e)
         {
-            btnPesquisar_Click(null, EventArgs.Empty);
+            if (!_carregando) Pesquisar(false);
         }
+        #endregion
 
         private void btnVoltarMenu_Click(object sender, EventArgs e)
         {
@@ -266,7 +234,6 @@ namespace Gestão_de_Campeonato_de_eSports.Forms
 
         private void button1_Click(object sender, EventArgs e)
         {
-
         }
     }
 }
